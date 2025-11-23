@@ -1,0 +1,1488 @@
+<!DOCTYPE html>
+<html lang="zh-TW" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Podcast 生成工作站</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <!-- PDF.js Library -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+    <script>
+        if (typeof pdfjsLib !== 'undefined') {
+            pdfjsLib.GlobalWorkerOptions.workerSrc = `https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js`;
+        }
+    </script>
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #111827; /* gray-900 (Deeper) */
+        }
+        .main-container {
+            background-color: #1f2937; /* gray-800 (Deeper) */
+        }
+        .loader {
+            border: 4px solid #4b5563;
+            border-top: 4px solid #3498db;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+        }
+        .small-loader { width: 20px; height: 20px; border-width: 2px; }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+        
+        /* --- 全域捲軸樣式 (Darker) --- */
+        ::-webkit-scrollbar { width: 8px; height: 8px; }
+        ::-webkit-scrollbar-track { background-color: #1f2937; border-radius: 10px; }
+        ::-webkit-scrollbar-thumb { background-color: #374151; border-radius: 10px; border: 2px solid #1f2937; }
+        ::-webkit-scrollbar-thumb:hover { background-color: #4b5563; }
+
+        .tooltip { position: relative; display: inline-block; }
+        .tooltip .tooltiptext { visibility: hidden; width: 200px; background-color: #555; color: #fff; text-align: center; border-radius: 6px; padding: 5px 0; position: absolute; z-index: 1; bottom: 125%; left: 50%; margin-left: -100px; opacity: 0; transition: opacity 0.3s; }
+        .tooltip:hover .tooltiptext { visibility: visible; opacity: 1; }
+
+        /* --- Neumorphic UI Styles (Darker) --- */
+        .neumorphic-panel {
+            background-color: #1f2937;
+            border-radius: 1.5rem;
+            box-shadow: inset 6px 6px 12px #161c27, inset -6px -6px 12px #283647;
+        }
+
+        .knob-container { display: flex; flex-direction: column; align-items: center; justify-content: center; touch-action: none; }
+        .knob-wrapper { position: relative; width: 80px; height: 80px; cursor: ns-resize; }
+        .knob-ui {
+            width: 100%; height: 100%; border-radius: 50%;
+            background: linear-gradient(145deg, #242d3b, #1a202b);
+            box-shadow: 7px 7px 14px #161c27, -7px -7px 14px #283647;
+            position: relative; transition: transform 0.05s linear;
+        }
+        .knob-ui::before {
+            content: ''; position: absolute; top: 10px; left: 50%; transform: translateX(-50%);
+            width: 6px; height: 6px; background: #4ade80; border-radius: 50%;
+            box-shadow: 0 0 8px #4ade80, 0 0 4px #4ade80;
+        }
+        .knob-label { margin-top: 10px; font-size: 0.875rem; font-weight: 500; color: #9ca3af; }
+        .knob-value { margin-top: 4px; font-size: 0.8rem; color: #d1d5db; }
+
+        .preset-btn, .mode-btn, .speaker-tab-btn {
+            background: #1f2937; color: #9ca3af;
+            border: 1px solid #374151;
+            box-shadow: 5px 5px 10px #161c27, -5px -5px 10px #283647;
+            transition: all 0.2s ease-in-out;
+        }
+        .preset-btn.active, .preset-btn:hover, .mode-btn.active, .mode-btn:hover, .speaker-tab-btn.active {
+            box-shadow: inset 5px 5px 10px #161c27, inset -5px -5px 10px #283647;
+            color: #f9fafb; border-color: #1f2937;
+        }
+        
+        .mode-btn {
+            color: #60a5fa; /* blue-400 */
+        }
+        .mode-btn.active, .mode-btn:hover {
+            color: #facc15; /* yellow-400 */
+        }
+
+        .preset-btn {
+            color: #60a5fa; /* blue-400 */
+        }
+        .preset-btn.active, .preset-btn:hover {
+            /* 覆寫通用的 active 樣式，使其呈現黃色調 */
+            color: #facc15; /* yellow-400 */
+        }
+
+        /* --- Equalizer Styles (Darker) --- */
+        .eq-slider-wrapper { 
+            position: relative; 
+            width: 2.5rem; 
+            height: 100%; 
+            display: flex; 
+            align-items: center; 
+            justify-content: flex-end; 
+            flex-direction: column; 
+        }
+        .eq-slider-container { 
+            position: relative; 
+            width: 100%; 
+            height: 100%; 
+            display: flex; 
+            justify-content: center; 
+            align-items: center; 
+        }
+        .eq-slider-track {
+            width: 8px; 
+            height: 100%; 
+            background: #1f2937; 
+            border-radius: 4px; 
+            position: absolute;
+            box-shadow: inset 2px 2px 4px #161c27, inset -2px -2px 4px #283647;
+            overflow: hidden;
+        }
+        .eq-slider-fill { 
+            width: 100%; 
+            background: linear-gradient(to top, #3b82f6, #22c55e, #facc15); 
+            border-radius: 4px; 
+            position: absolute; 
+            bottom: 0;
+            box-shadow: 0 0 8px #22c55e;
+        }
+        .eq-slider { 
+            -webkit-appearance: none; 
+            appearance: none; 
+            background: transparent; 
+            width: 7rem; 
+            height: 2.5rem; 
+            transform: rotate(-90deg); 
+            position: absolute; 
+            cursor: pointer;
+        }
+        .eq-slider::-webkit-slider-thumb {
+            -webkit-appearance: none; 
+            height: 24px; 
+            width: 24px; 
+            border-radius: 50%;
+            background: linear-gradient(145deg, #4b5563, #374151);
+            box-shadow: 5px 5px 10px #161c27, -5px -5px 10px #283647;
+            border: 2px solid #1f2937;
+            margin-top: -8px; 
+        }
+        .eq-label { font-size: 0.7rem; margin-top: 0.5rem; color: #9ca3af; }
+
+        .history-item { transition: background-color 0.2s ease; }
+        .history-item:hover { background-color: rgba(255,255,255,0.05); }
+
+        .textarea-custom-style {
+            background-color: #2d3748; /* gray-700 */
+            color: #f5f5dc; /* 米黃色 */
+        }
+        
+        .custom-input {
+            background-color: #111827; /* gray-900 */
+            color: #f5f5dc; /* 米白色 */
+            border: 1px solid #374151; /* gray-700 */
+        }
+        .custom-input::placeholder { color: #9ca3af; opacity: 0.7; }
+
+        .select-male { border-color: #3b82f6 !important; box-shadow: 0 0 0 2px #3b82f640 !important; }
+        .select-female { border-color: #ec4899 !important; box-shadow: 0 0 0 2px #ec489940 !important; }
+        
+        .file-drop-area { border: 2px dashed #3b82f6; transition: all 0.3s ease; }
+        .file-drop-area.dragover { border-color: #60a5fa; background-color: rgba(59, 130, 246, 0.1); }
+        
+        /* --- Custom Select Style --- */
+        .select-custom {
+            color: white;
+            background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 20 20'%3e%3cpath stroke='%23d1d5db' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.5' d='M6 8l4 4 4-4'/%3e%3c/svg%3e");
+            background-repeat: no-repeat;
+            background-position: right 0.5rem center;
+            background-size: 1.5em 1.5em;
+            -webkit-appearance: none;
+            -moz-appearance: none;
+            appearance: none;
+            padding-right: 2.5rem; /* Make space for arrow */
+        }
+
+        .history-btn {
+            padding: 0.375rem; /* p-1.5 */
+            border-radius: 9999px; /* rounded-full */
+            transition: background-color 0.2s ease;
+        }
+        .history-btn:hover {
+            background-color: #374151; /* hover:bg-gray-700 */
+        }
+    </style>
+</head>
+<body class="dark">
+    <div class="main-container w-full max-w-screen-2xl mx-auto rounded-2xl shadow-2xl p-6 md:p-8 min-h-[95vh]">
+        <header class="flex justify-between items-center mb-6">
+            <div class="text-left">
+                <h1 class="text-4xl md:text-5xl font-bold text-white">AI Podcast 生成工作站</h1>
+                <p class="text-gray-400 mt-2 text-lg">從資料到腳本，從腳本到聲音，一站式 AI 創作體驗</p>
+            </div>
+        </header>
+
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            <!-- ========== 左側欄：輸入與腳本生成 ========== -->
+            <div class="space-y-6 flex flex-col lg:col-span-1">
+                <div class="space-y-2">
+                     <label for="apiKey" class="block text-sm font-medium text-gray-300">Google AI Studio API 金鑰 <span class="tooltip inline-block text-blue-500">(?)<span class="tooltiptext">請至 Google AI Studio 網站獲取您的 API 金鑰。</span></span></label>
+                    <div class="flex items-center space-x-2">
+                        <input type="password" id="apiKey" class="custom-input w-full p-3 rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none" placeholder="在此貼上您的 API Key">
+                        <button id="connectionBtn" class="bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 px-4 rounded-lg transition whitespace-nowrap">連線</button>
+                        <div id="connectionStatus" class="w-6 h-6 flex-shrink-0"></div>
+                    </div>
+                </div>
+                
+                 <!-- 資料來源 -->
+                <div class="space-y-4">
+                     <label class="block text-sm font-medium text-gray-300">資料來源</label>
+                     <div id="file-drop-area" class="file-drop-area p-4 rounded-lg text-center cursor-pointer">
+                        <label for="file-upload" class="cursor-pointer flex flex-col items-center justify-center space-y-1">
+                             <svg xmlns="http://www.w3.org/2000/svg" class="h-10 w-10 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16a4 4 0 01-4-4V6a4 4 0 014-4h1.586a1 1 0 01.707.293l1.414 1.414a1 1 0 00.707.293H12a4 4 0 014 4v1.586a1 1 0 00.293.707l1.414 1.414a1 1 0 01.293.707V16a4 4 0 01-4 4H7z" /></svg>
+                            <p class="text-gray-400">點擊或拖曳檔案至此</p>
+                            <p class="text-xs text-gray-500">支援 .txt, .pdf, .jpg, .png 等格式</p>
+                            <input type="file" id="file-upload" class="hidden" accept=".txt,.pdf,image/*">
+                        </label>
+                    </div>
+                    <div id="file-status" class="text-sm text-center text-gray-400 h-5"></div>
+                     <div id="image-options" class="hidden space-y-2 mt-2 neumorphic-panel p-3">
+                        <label class="block text-sm font-medium text-gray-300">圖像處理模式</label>
+                        <div class="flex items-center space-x-4">
+                            <label class="flex items-center text-sm text-gray-400"><input type="radio" name="image-mode" value="ocr" class="mr-2" checked>圖像文字解析</label>
+                            <label class="flex items-center text-sm text-gray-400"><input type="radio" name="image-mode" value="describe" class="mr-2">圖像意境描述</label>
+                        </div>
+                        <button id="processImageBtn" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2 px-3 rounded-lg transition disabled:opacity-50 disabled:cursor-not-allowed">處理圖像</button>
+                    </div>
+                    <textarea id="source-material" class="custom-input w-full h-32 p-2 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:outline-none" placeholder="或直接在此貼上原始文章..."></textarea>
+                </div>
+                
+                <!-- 腳本生成設定 -->
+                <div class="space-y-4">
+                    <label class="block text-sm font-medium text-gray-300">腳本設定</label>
+                     <div class="neumorphic-panel p-4 space-y-4">
+                         <div id="speaker-info-container" class="space-y-4">
+                            <div id="speaker1-info">
+                                <label for="speaker1-name" class="block text-sm font-medium text-gray-400">講者1 名字</label>
+                                <input type="text" id="speaker1-name" class="custom-input w-full p-2 mt-1 rounded-lg" value="益師傅">
+                                <label for="speaker1-intro" class="block text-sm font-medium text-gray-400 mt-2">講者1 簡介 (選填)</label>
+                                <textarea id="speaker1-intro" class="custom-input w-full p-2 mt-1 rounded-lg" rows="2" placeholder="例如：一位經驗豐富的開發者"></textarea>
+                            </div>
+                            <div id="speaker2-info" class="hidden">
+                                <label for="speaker2-name" class="block text-sm font-medium text-gray-400">講者2 名字</label>
+                                <input type="text" id="speaker2-name" class="custom-input w-full p-2 mt-1 rounded-lg" value="Rachel">
+                                <label for="speaker2-intro" class="block text-sm font-medium text-gray-400 mt-2">講者2 簡介 (選填)</label>
+                                <textarea id="speaker2-intro" class="custom-input w-full p-2 mt-1 rounded-lg" rows="2" placeholder="例如：一位對科技充滿好奇心的設計師"></textarea>
+                            </div>
+                        </div>
+                        
+                        <!-- **** 修改開始：新增風格下拉選單 **** -->
+                        <div>
+                           <label for="scriptStyleSelect" class="block text-sm font-medium text-gray-400">腳本風格</label>
+                           <select id="scriptStyleSelect" class="select-custom custom-input w-full p-2 mt-1 rounded-lg bg-gray-800 focus:outline-none">
+                                <option value="podcast">標準 Podcast (自然)</option>
+                                <option value="storybook">有聲書 - 童話繪本</option>
+                                <option value="report">專業報告 - 現代商務</option>
+                                <option value="chat">自然閒聊 - 聊天風格</option>
+                                <option value="product">產品介紹 - 新品介紹</option>
+                           </select>
+                        </div>
+                        <!-- **** 修改結束 **** -->
+
+                        <div>
+                           <label for="word-count" class="block text-sm font-medium text-gray-400">期望字數</label>
+                           <input type="number" id="word-count" class="custom-input w-full p-2 mt-1 rounded-lg" value="2000" min="100" max="12000">
+                        </div>
+                    </div>
+                </div>
+
+                 <!-- 聲音設定 -->
+                <div class="space-y-4">
+                    <label class="block text-sm font-medium text-gray-300">聲音設定</label>
+                    <div class="neumorphic-panel p-4 space-y-4">
+                        <div class="space-y-2">
+                           <label class="block text-sm font-medium text-gray-300">模式</label>
+                           <div class="flex space-x-2"><button id="singleModeBtn" class="mode-btn w-full py-2 rounded-lg active">單人</button><button id="dualModeBtn" class="mode-btn w-full py-2 rounded-lg">雙人</button></div>
+                        </div>
+                        <div id="voice-selectors-container">
+                             <div class="flex border-b border-gray-700 mb-2">
+                                <button id="speaker1-tab" class="speaker-tab-btn flex-1 py-2 text-sm font-medium active">Speaker 1</button>
+                                <button id="speaker2-tab" class="speaker-tab-btn flex-1 py-2 text-sm font-medium hidden">Speaker 2</button>
+                             </div>
+                             <div class="space-y-4 pt-2">
+                               <div id="voice-selector-1">
+                                   <div class="flex items-center space-x-2">
+                                       <select id="languageSelect1" class="select-custom w-full p-3 border rounded-lg bg-gray-800 focus:outline-none"></select>
+                                       <button id="auditionButton1" title="試聽選定聲音" class="p-3 bg-blue-500 hover:bg-blue-600 text-white rounded-lg transition disabled:opacity-50 disabled:cursor-not-allowed" disabled>
+                                           <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>
+                                       </button>
+                                   </div>
+                               </div>
+                                <div id="voice-selector-2" class="hidden">
+                                   <div class="flex items-center space-x-2">
+                                       <select id="languageSelect2" class="select-custom w-full p-3 border rounded-lg bg-gray-800 focus:outline-none"></select>
+                                       <button id="auditionButton2" title="試聽選定聲音" class="p-3 bg-blue-500 hover:bg-blue-600 text-white rounded-lg transition disabled:opacity-50 disabled:cursor-not-allowed" disabled>
+                                           <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>
+                                       </button>
+                                   </div>
+                               </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 腳本生成按鈕 -->
+                 <div class="space-y-4 mt-auto">
+                      <button id="generateScriptBtn" class="w-full bg-green-600 hover:bg-green-700 text-white font-bold py-3 px-4 rounded-lg transition-transform transform hover:scale-105 flex items-center justify-center space-x-2 shadow-lg disabled:opacity-50 disabled:cursor-not-allowed" disabled>
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" /></svg>
+                        <span>啟動 AI 生成 Podcast 腳本</span>
+                    </button>
+                    <div id="script-loader" class="hidden items-center justify-center space-x-2">
+                        <div class="loader small-loader"></div>
+                        <span class="text-sm text-gray-400">AI 正在撰寫腳本...</span>
+                    </div>
+                 </div>
+
+            </div>
+            
+            <!-- ========== 中欄：聲音微調與輸出 ========== -->
+            <div class="space-y-6 lg:col-span-1">
+                 <div class="neumorphic-panel p-6">
+                    <h3 class="text-center font-semibold mb-6 text-gray-300">聲音微調</h3>
+                    <div class="grid grid-cols-2 gap-8"><div class="knob-container"><div id="pitchKnobWrapper" class="knob-wrapper"><div id="pitchKnobUI" class="knob-ui"></div></div><label class="knob-label">語調高低</label><span id="pitchValue" class="knob-value">0</span></div><div class="knob-container"><div id="speedKnobWrapper" class="knob-wrapper"><div id="speedKnobUI" class="knob-ui"></div></div><label class="knob-label">速度快慢</label><span id="speedValue" class="knob-value">1.0x</span></div></div>
+                    <div>
+                        <label for="stylePrompt" class="block mb-2 text-sm font-medium text-gray-300 mt-6 text-center">整體語音風格 (可選)</label>
+                        <input type="text" id="stylePrompt" class="custom-input w-full p-3 rounded-lg focus:ring-2 focus:ring-red-500 focus:outline-none" placeholder="例如：開朗、耳語、正式">
+                    </div>
+                 </div>
+                 <div class="neumorphic-panel p-6">
+                    <h3 class="text-center font-semibold mb-2 text-gray-300">音質等化器</h3>
+                    <div id="preset-container" class="flex flex-wrap justify-center gap-2 mb-4"></div>
+                    <div id="equalizer" class="flex justify-around items-end w-full h-28"></div>
+                 </div>
+
+                 <div class="space-y-4">
+                    <h3 class="text-xl font-semibold text-gray-200">輸出結果</h3>
+                      <button id="speakButton" class="w-full bg-red-600 hover:bg-red-700 text-white font-bold py-3 px-4 rounded-lg transition-transform transform hover:scale-105 flex items-center justify-center space-x-2 shadow-lg disabled:opacity-50 disabled:cursor-not-allowed" disabled>
+                        <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><path d="M19.07 4.93a10 10 0 0 1 0 14.14M15.54 8.46a5 5 0 0 1 0 7.07"></path></svg>
+                        <span>生成語音</span>
+                    </button>
+                    <div id="outputContainer" class="hidden mt-6 space-y-4">
+                        <div id="loadingIndicator" class="flex items-center justify-center space-x-3 hidden"><div class="loader"></div><span id="progressText" class="text-gray-400">正在生成...</span></div>
+                         <div id="audioPlayerContainer" class="hidden space-y-4">
+                            <canvas id="visualizer" class="w-full h-24 rounded-lg bg-black"></canvas>
+                            <audio id="audioPlayer" controls class="w-full" crossOrigin="anonymous"></audio>
+                            <button id="downloadButton" class="w-full bg-green-500 hover:bg-green-600 text-white font-bold py-2.5 px-4 rounded-lg flex items-center justify-center space-x-2"><span>下載目前播放區塊 (WAV)</span></button>
+                            <button id="mergeDownloadButton" class="hidden w-full bg-purple-600 hover:bg-purple-700 text-white font-bold py-2.5 px-4 rounded-lg flex items-center justify-center space-x-2">
+                                <span>下載合併後的全長 WAV</span>
+                            </button>
+                        </div>
+                    </div>
+                 </div>
+
+                 <div class="space-y-4 flex flex-col">
+                     <h3 class="text-xl font-semibold text-gray-200">歷史紀錄</h3>
+                     <div id="historyContainer" class="neumorphic-panel flex-grow p-2 overflow-y-auto min-h-[200px]">
+                         <p id="historyPlaceholder" class="text-center text-sm text-gray-400 p-4">尚未有生成紀錄</p>
+                         <ul id="historyList" class="space-y-2"></ul>
+                     </div>
+                 </div>
+            </div>
+            
+            <!-- ========== 右側欄：腳本編輯區 ========== -->
+            <div class="space-y-6 lg:col-span-1 flex flex-col">
+                 <div class="relative flex-grow flex flex-col">
+                     <label for="textToSpeak" class="block mb-2 text-sm font-medium text-gray-300">主要文章內容 (AI 生成後可在此編輯)</label>
+                    <textarea id="textToSpeak" class="w-full h-full min-h-[300px] lg:min-h-[400px] p-4 border border-gray-700 rounded-xl focus:ring-2 resize-y transition-shadow duration-300 textarea-custom-style" placeholder="單人模式請直接輸入文字。\n雙人模式請用以下格式：\nSpeaker 1: 歡迎收聽...\nSpeaker 2: 大家好..."></textarea>
+                    <div id="charCounter" class="absolute bottom-3 right-4 text-sm text-gray-400">0 / 12000</div>
+                </div>
+            </div>
+        </div>
+
+        <div id="messageContainer" class="fixed bottom-5 right-5 z-50 space-y-2"></div>
+    </div>
+
+<script>
+    // Utility Functions
+    function base64ToArrayBuffer(base64) {
+        const binaryString = window.atob(base64);
+        const len = binaryString.length;
+        const bytes = new Uint8Array(len);
+        for (let i = 0; i < len; i++) {
+            bytes[i] = binaryString.charCodeAt(i);
+        }
+        return bytes.buffer;
+    }
+
+    function pcmToWav(pcmData, sampleRate) {
+        const numChannels = 1, bitsPerSample = 16, dataSize = pcmData.length * 2, buffer = new ArrayBuffer(44 + dataSize), view = new DataView(buffer);
+        function writeString(v, o, s) { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); }
+        writeString(view, 0, 'RIFF'); view.setUint32(4, 36 + dataSize, true); writeString(view, 8, 'WAVE');
+        writeString(view, 12, 'fmt '); view.setUint32(16, 16, true); view.setUint16(20, 1, true);
+        view.setUint16(22, numChannels, true); view.setUint32(24, sampleRate, true);
+        view.setUint32(28, sampleRate * 2, true); view.setUint16(32, 2, true); view.setUint16(34, bitsPerSample, true);
+        writeString(view, 36, 'data'); view.setUint32(40, dataSize, true);
+        for (let i = 0; i < pcmData.length; i++) view.setInt16(44 + i * 2, pcmData[i], true);
+        return new Blob([view], { type: 'audio/wav' });
+    }
+
+    function mergePcmData(pcmArrays) {
+        let totalLength = 0;
+        for (const arr of pcmArrays) {
+            totalLength += arr.length;
+        }
+        const mergedArray = new Int16Array(totalLength);
+        let offset = 0;
+        for (const arr of pcmArrays) {
+            mergedArray.set(arr, offset);
+            offset += arr.length;
+        }
+        return mergedArray;
+    }
+
+
+    function chunkText(text, maxLength = 3000) {
+        const chunks = [];
+        let remainingText = text.trim();
+        if (remainingText.length === 0) return [];
+
+        while (remainingText.length > 0) {
+            if (remainingText.length <= maxLength) {
+                chunks.push(remainingText);
+                break;
+            }
+
+            let sliceIndex = maxLength;
+            let lastNewline = remainingText.substring(0, sliceIndex).lastIndexOf('\n');
+            
+            if (lastNewline > 0) {
+                 sliceIndex = lastNewline + 1;
+            }
+            
+            let chunk = remainingText.substring(0, sliceIndex);
+            chunks.push(chunk.trim());
+            remainingText = remainingText.substring(sliceIndex).trim();
+        }
+        return chunks;
+    }
+
+    const voices = [ { name: "Zephyr", description: "明亮", gender: "女" }, { name: "Puck", description: "樂觀", gender: "男" }, { name: "Charon", description: "資訊豐富", gender: "男" }, { name: "Kore", description: "堅定", gender: "男" }, { name: "Fenrir", description: "興奮", gender: "男" }, { name: "Leda", description: "年輕", gender: "女" }, { name: "Orus", description: "堅定", gender: "男" }, { name: "Aoede", description: "輕鬆", gender: "女" }, { name: "Callirrhoe", description: "隨和", gender: "女" }, { name: "Autonoe", description: "明亮", gender: "女" }, { name: "Enceladus", description: "有氣息", gender: "女" }, { name: "Iapetus", description: "清晰", gender: "男" }, { name: "Umbriel", description: "隨和", gender: "女" }, { name: "Algieba", description: "流暢", gender: "女" }, { name: "Despina", description: "流暢", gender: "女" }, { name: "Erinome", description: "清晰", gender: "女" }, { name: "Algenib", description: "沙啞", gender: "男" }, { name: "Rasalgethi", description: "資訊豐富", gender: "男" }, { name: "Laomedeia", description: "樂觀", gender: "女" }, { name: "Achernar", description: "柔和", gender: "女" }, { name: "Alnilam", description: "堅定", gender: "男" }, { name: "Schedar", description: "平穩", gender: "女" }, { name: "Gacrux", description: "成熟", gender: "男" }, { name: "Pulcherrima", description: "前衛", gender: "女" }, { name: "Achird", description: "友好", gender: "女" }, { name: "Zubenelgenubi", description: "休閒", gender: "男" }, { name: "Vindemiatrix", description: "溫柔", gender: "女" }, { name: "Sadachbia", description: "活潑", gender: "女" }, { name: "Sadaltager", description: "博學", gender: "男" }, { name: "Sulafat", description: "溫暖", gender: "女" } ];
+
+    document.addEventListener('DOMContentLoaded', () => {
+        // --- DOM Element References ---
+        const dom = {
+            html: document.documentElement,
+            apiKeyInput: document.getElementById('apiKey'),
+            connectionBtn: document.getElementById('connectionBtn'),
+            connectionStatus: document.getElementById('connectionStatus'),
+            languageSelect1: document.getElementById('languageSelect1'),
+            languageSelect2: document.getElementById('languageSelect2'),
+            textToSpeak: document.getElementById('textToSpeak'),
+            speakButton: document.getElementById('speakButton'),
+            audioPlayer: document.getElementById('audioPlayer'),
+            audioPlayerContainer: document.getElementById('audioPlayerContainer'),
+            loadingIndicator: document.getElementById('loadingIndicator'),
+            progressText: document.getElementById('progressText'),
+            outputContainer: document.getElementById('outputContainer'),
+            messageContainer: document.getElementById('messageContainer'),
+            stylePrompt: document.getElementById('stylePrompt'),
+            charCounter: document.getElementById('charCounter'),
+            downloadButton: document.getElementById('downloadButton'),
+            mergeDownloadButton: document.getElementById('mergeDownloadButton'), 
+            auditionButton1: document.getElementById('auditionButton1'),
+            auditionButton2: document.getElementById('auditionButton2'),
+            pitchKnobWrapper: document.getElementById('pitchKnobWrapper'),
+            pitchKnobUI: document.getElementById('pitchKnobUI'),
+            pitchValue: document.getElementById('pitchValue'),
+            speedKnobWrapper: document.getElementById('speedKnobWrapper'),
+            speedKnobUI: document.getElementById('speedKnobUI'),
+            speedValue: document.getElementById('speedValue'),
+            visualizerCanvas: document.getElementById('visualizer'),
+            presetContainer: document.getElementById('preset-container'),
+            equalizerContainer: document.getElementById('equalizer'),
+            singleModeBtn: document.getElementById('singleModeBtn'),
+            dualModeBtn: document.getElementById('dualModeBtn'),
+            voiceSelector1: document.getElementById('voice-selector-1'),
+            voiceSelector2: document.getElementById('voice-selector-2'),
+            speaker1Tab: document.getElementById('speaker1-tab'),
+            speaker2Tab: document.getElementById('speaker2-tab'),
+            historyPlaceholder: document.getElementById('historyPlaceholder'),
+            historyList: document.getElementById('historyList'),
+            fileDropArea: document.getElementById('file-drop-area'),
+            fileUploadInput: document.getElementById('file-upload'),
+            fileStatus: document.getElementById('file-status'),
+            sourceMaterial: document.getElementById('source-material'),
+            generateScriptBtn: document.getElementById('generateScriptBtn'),
+            scriptLoader: document.getElementById('script-loader'),
+            speaker1Name: document.getElementById('speaker1-name'),
+            speaker1Intro: document.getElementById('speaker1-intro'),
+            speaker2Name: document.getElementById('speaker2-name'),
+            speaker2Intro: document.getElementById('speaker2-intro'),
+            speaker2Info: document.getElementById('speaker2-info'),
+            wordCount: document.getElementById('word-count'),
+            imageOptions: document.getElementById('image-options'),
+            processImageBtn: document.getElementById('processImageBtn'),
+            scriptStyleSelect: document.getElementById('scriptStyleSelect'), // **** 新增 ****
+        };
+
+        // --- Global State ---
+        let currentAudioUrl = null;
+        let currentMergedAudioUrl = null; 
+        let isConnected = false;
+        const MAX_CHARS = 12000;
+        let pitch = 0;
+        let speed = 1.0;
+        let history = [];
+        let currentMode = 'single';
+        let uploadedImageData = null;
+        
+        let audioContext, sourceNode, analyserNode;
+        let biquadFilters = [];
+        let isAudioProcessingInit = false;
+        const eqBands = [60, 170, 310, 600, 1000, 3000, 6000, 12000, 14000, 16000];
+        const eqPresets = { '平衡': [0,0,0,0,0,0,0,0,0,0], '搖滾': [5,4,2,-2,-3,-1,3,4,5,5], '流行': [-2,-1,0,2,4,4,2,0,-1,-2], '古典': [4,3,2,-1,-2,-2,0,2,3,4], '重低音': [6,5,4,2,1,0,0,0,0,0], '人聲': [-4,-3,-2,1,3,3,1,-1,-2,-3] };
+        let activePreset = '平衡';
+
+        // --- UI INITIALIZATION ---
+        [dom.languageSelect1, dom.languageSelect2].forEach(select => {
+            voices.forEach(voice => {
+                const option = document.createElement('option');
+                option.value = voice.name;
+                option.textContent = `${voice.name} (${voice.gender}, ${voice.description})`;
+                select.appendChild(option);
+            });
+        });
+        dom.languageSelect2.value = voices[1].name;
+        
+        updateSelectColor(dom.languageSelect1);
+        updateSelectColor(dom.languageSelect2);
+        
+        createPresetButtons();
+        createEqualizerUI();
+        
+        // --- Knob Drag-to-Rotate Logic ---
+        function setupKnobInteraction(knobWrapper, knobUI, valueEl, config) {
+            let currentValue = config.initial;
+            
+            function updateUI(value) {
+                const percentage = (value - config.min) / (config.max - config.min);
+                const rotation = -135 + (percentage * 270);
+                knobUI.style.transform = `rotate(${rotation}deg)`;
+                valueEl.textContent = config.formatter(value);
+            }
+            
+            updateUI(currentValue);
+
+            let isDragging = false;
+            let startY = 0;
+            let startValue = 0;
+
+            const handleMouseDown = (e) => {
+                e.preventDefault();
+                isDragging = true;
+                startY = (e.clientY || e.touches[0].clientY);
+                startValue = currentValue;
+                document.addEventListener('mousemove', handleMouseMove);
+                document.addEventListener('mouseup', handleMouseUp);
+                document.addEventListener('touchmove', handleMouseMove, { passive: false });
+                document.addEventListener('touchend', handleMouseUp);
+            };
+
+            const handleMouseMove = (e) => {
+                if (!isDragging) return;
+                e.preventDefault();
+                const currentY = (e.clientY || e.touches[0].clientY);
+                const deltaY = currentY - startY; 
+                const valueChange = (deltaY / config.sensitivity);
+                let newValue = startValue + valueChange;
+
+                newValue = Math.max(config.min, Math.min(config.max, newValue));
+                
+                if (config.step) {
+                    newValue = Math.round(newValue / config.step) * config.step;
+                }
+                
+                currentValue = newValue;
+                updateUI(currentValue);
+                config.onUpdate(currentValue);
+            };
+            
+            const handleMouseUp = () => {
+                isDragging = false;
+                document.removeEventListener('mousemove', handleMouseMove);
+                document.removeEventListener('mouseup', handleMouseUp);
+                document.removeEventListener('touchmove', handleMouseMove);
+                document.removeEventListener('touchend', handleMouseUp);
+            };
+            
+            knobWrapper.addEventListener('mousedown', handleMouseDown);
+            knobWrapper.addEventListener('touchstart', handleMouseDown, { passive: false });
+        }
+        
+        // --- PROJECT SAVE/LOAD (for history restore) ---
+        function gatherCurrentSettings() {
+            const eqValues = Array.from(dom.equalizerContainer.querySelectorAll('.eq-slider')).map(s => parseFloat(s.value));
+            return {
+                apiKey: dom.apiKeyInput.value,
+                sourceText: dom.sourceMaterial.value,
+                scriptText: dom.textToSpeak.value,
+                mode: currentMode,
+                wordCount: dom.wordCount.value,
+                scriptStyle: dom.scriptStyleSelect.value, // **** 新增 ****
+                speaker1Name: dom.speaker1Name.value,
+                speaker1Intro: dom.speaker1Intro.value,
+                speaker2Name: dom.speaker2Name.value,
+                speaker2Intro: dom.speaker2Intro.value,
+                voice1: dom.languageSelect1.value,
+                voice2: dom.languageSelect2.value,
+                style: dom.stylePrompt.value,
+                pitch,
+                speed,
+                eqPreset: activePreset,
+                eqValues,
+                version: '2.4' // **** 版本更新 ****
+            };
+        }
+        function applySettings(settings) {
+            try {
+                dom.apiKeyInput.value = settings.apiKey || '';
+                dom.sourceMaterial.value = settings.sourceText || '';
+                dom.textToSpeak.value = settings.scriptText || '';
+                dom.textToSpeak.dispatchEvent(new Event('input'));
+                setMode(settings.mode || 'single');
+                dom.wordCount.value = settings.wordCount || 2000;
+                dom.scriptStyleSelect.value = settings.scriptStyle || 'podcast'; // **** 新增 ****
+                dom.speaker1Name.value = settings.speaker1Name || '益師傅';
+                dom.speaker1Intro.value = settings.speaker1Intro || '';
+                dom.speaker2Name.value = settings.speaker2Name || 'Rachel';
+                dom.speaker2Intro.value = settings.speaker2Intro || '';
+                dom.languageSelect1.value = settings.voice1 || voices[0].name;
+                dom.languageSelect2.value = settings.voice2 || voices[1].name;
+                updateSelectColor(dom.languageSelect1);
+                updateSelectColor(dom.languageSelect2);
+                dom.stylePrompt.value = settings.style || '';
+                
+                pitch = settings.pitch;
+                speed = settings.speed;
+                setupKnobInteraction(dom.pitchKnobWrapper, dom.pitchKnobUI, dom.pitchValue, { min: -10, max: 10, initial: settings.pitch, step: 1, sensitivity: 20, formatter: (v) => v.toFixed(0), onUpdate: (v) => { pitch = v; } });
+                setupKnobInteraction(dom.speedKnobWrapper, dom.speedKnobUI, dom.speedValue, { min: 0.5, max: 1.5, initial: settings.speed, step: 0.1, sensitivity: 200, formatter: (v) => v.toFixed(1) + 'x', onUpdate: (v) => { speed = v; } });
+                
+                if (isAudioProcessingInit && settings.eqValues) {
+                    activePreset = settings.eqPreset || null;
+                    document.querySelectorAll('.preset-btn.active').forEach(b => b.classList.remove('active'));
+                    if (activePreset) {
+                        const presetBtn = Array.from(document.querySelectorAll('.preset-btn')).find(b => b.textContent === activePreset);
+                        if (presetBtn) presetBtn.classList.add('active');
+                    }
+                    
+                    biquadFilters.forEach((filter, index) => {
+                        const gain = settings.eqValues[index];
+                        filter.gain.value = gain;
+                        const slider = dom.equalizerContainer.querySelectorAll('.eq-slider')[index];
+                        const fill = slider.parentElement.querySelector('.eq-slider-fill');
+                        slider.value = gain;
+                        updateSliderAppearance(fill, gain);
+                    });
+                }
+
+                showMessage('設定已還原！', 'success');
+            } catch (error) {
+                console.error("Failed to apply settings:", error);
+                showMessage('還原設定失敗。', 'error');
+            }
+        }
+        
+        // --- MODE TOGGLE ---
+        function setMode(mode) {
+            currentMode = mode;
+            if (mode === 'single') {
+                dom.singleModeBtn.classList.add('active');
+                dom.dualModeBtn.classList.remove('active');
+                dom.speaker2Info.classList.add('hidden');
+                dom.speaker2Tab.classList.add('hidden');
+                showTab('speaker1');
+            } else {
+                dom.singleModeBtn.classList.remove('active');
+                dom.dualModeBtn.classList.add('active');
+                dom.speaker2Info.classList.remove('hidden');
+                dom.speaker2Tab.classList.remove('hidden');
+            }
+        }
+        function showTab(tabName) {
+            if (tabName === 'speaker1') {
+                dom.voiceSelector1.classList.remove('hidden');
+                dom.voiceSelector2.classList.add('hidden');
+                dom.speaker1Tab.classList.add('active');
+                dom.speaker2Tab.classList.remove('active');
+            } else {
+                dom.voiceSelector1.classList.add('hidden');
+                dom.voiceSelector2.classList.remove('hidden');
+                dom.speaker1Tab.classList.remove('active');
+                dom.speaker2Tab.classList.add('active');
+            }
+        }
+        
+        // --- HISTORY ---
+        function addHistoryEntry(audioUrl, settings, customTitle = null) {
+            dom.historyPlaceholder.classList.add('hidden');
+            const newEntry = {
+                id: Date.now(),
+                audioUrl,
+                settings,
+                timestamp: new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' }),
+                customTitle
+            };
+            history.unshift(newEntry);
+            if (history.length > 20) {
+                 const oldestEntry = history.pop();
+                 if (oldestEntry.audioUrl !== currentAudioUrl) {
+                    URL.revokeObjectURL(oldestEntry.audioUrl);
+                 }
+            }
+            renderHistory();
+        }
+
+        function renderHistory() {
+            dom.historyList.innerHTML = '';
+            history.forEach(entry => {
+                const li = document.createElement('li');
+                const title = entry.customTitle ? `${entry.customTitle} (${entry.timestamp})` : `生成於 ${entry.timestamp}`;
+                const filename = entry.customTitle ? `podcast_audio_${entry.customTitle.replace(/[\s\/]+/g, '_')}.wav` : `podcast_audio_${entry.timestamp}.wav`;
+                li.className = 'history-item p-2 rounded-lg flex items-center justify-between';
+                li.innerHTML = `
+                    <div class="flex items-center space-x-3 flex-grow min-w-0">
+                        <p class="text-sm font-medium text-gray-100 truncate" title="${title}">${title}</p>
+                    </div>
+                    <div class="flex items-center space-x-2 flex-shrink-0">
+                        <button data-url="${entry.audioUrl}" title="播放此段落" class="play-history-btn history-btn">
+                            <svg class="w-4 h-4 text-gray-200" fill="currentColor" viewBox="0 0 20 20"><path d="M4.555 5.168A1 1 0 003 6.032v7.936a1 1 0 001.555.832l6.666-3.968a1 1 0 000-1.664L4.555 5.168z"></path></svg>
+                        </button>
+                        <button data-url="${entry.audioUrl}" data-filename="${filename}" title="下載此段落" class="download-history-btn history-btn">
+                            <svg class="w-4 h-4 text-gray-200" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg>
+                        </button>
+                        <button data-id="${entry.id}" class="restore-settings-btn text-xs bg-gray-600 px-2 py-1 rounded-md hover:bg-gray-500">還原設定</button>
+                    </div>
+                `;
+                dom.historyList.appendChild(li);
+            });
+        }
+        
+        // --- Knob Setup ---
+        setupKnobInteraction(dom.pitchKnobWrapper, dom.pitchKnobUI, dom.pitchValue, { min: -10, max: 10, initial: 0, step: 1, sensitivity: 20, formatter: (v) => v.toFixed(0), onUpdate: (v) => { pitch = v; } });
+        setupKnobInteraction(dom.speedKnobWrapper, dom.speedKnobUI, dom.speedValue, { min: 0.5, max: 1.5, initial: 1.0, step: 0.1, sensitivity: 200, formatter: (v) => v.toFixed(1) + 'x', onUpdate: (v) => { speed = v; } });
+
+        // --- Equalizer UI ---
+        function createPresetButtons() {
+            dom.presetContainer.innerHTML = '';
+            Object.keys(eqPresets).forEach(name => {
+                const button = document.createElement('button');
+                button.textContent = name;
+                button.className = 'preset-btn px-3 py-1 rounded-full text-sm font-medium';
+                if (name === activePreset) button.classList.add('active');
+                button.addEventListener('click', () => applyEqPreset(name));
+                dom.presetContainer.appendChild(button);
+            });
+        }
+        function updateSliderAppearance(fillElement, value) {
+            const percentage = (parseFloat(value) + 20) / 40 * 100;
+            fillElement.style.height = `${percentage}%`;
+        }
+        function applyEqPreset(name) {
+            if (!isAudioProcessingInit) initAudioProcessing();
+            const values = eqPresets[name];
+            activePreset = name;
+            
+            document.querySelector('.preset-btn.active')?.classList.remove('active');
+            dom.presetContainer.querySelectorAll('.preset-btn').forEach(btn => {
+                if (btn.textContent === name) btn.classList.add('active');
+            });
+
+            biquadFilters.forEach((filter, index) => {
+                filter.gain.value = values[index];
+                const slider = dom.equalizerContainer.querySelectorAll('input[type=range]')[index];
+                const fill = slider.parentElement.querySelector('.eq-slider-fill');
+                if (slider) {
+                    slider.value = values[index];
+                    updateSliderAppearance(fill, values[index]);
+                }
+            });
+        }
+        function createEqualizerUI() {
+            dom.equalizerContainer.innerHTML = '';
+            eqBands.forEach((band, index) => {
+                const wrapper = document.createElement('div');
+                wrapper.className = 'eq-slider-wrapper';
+                const container = document.createElement('div');
+                container.className = 'eq-slider-container';
+                const track = document.createElement('div');
+                track.className = 'eq-slider-track';
+                const fill = document.createElement('div');
+                fill.className = 'eq-slider-fill';
+                fill.style.height = '50%';
+                track.appendChild(fill);
+                const slider = document.createElement('input');
+                slider.type = 'range'; slider.min = -20; slider.max = 20; slider.value = 0; slider.step = 0.1;
+                slider.className = 'eq-slider';
+                slider.addEventListener('input', (e) => {
+                    if (!isAudioProcessingInit) initAudioProcessing();
+                    biquadFilters[index].gain.value = e.target.value;
+                    updateSliderAppearance(fill, e.target.value);
+                    activePreset = null;
+                    document.querySelector('.preset-btn.active')?.classList.remove('active');
+                });
+                const label = document.createElement('span');
+                label.className = 'eq-label';
+                label.textContent = band >= 1000 ? `${band/1000}k` : band;
+                container.appendChild(track);
+                container.appendChild(slider);
+                wrapper.appendChild(container);
+                wrapper.appendChild(label);
+                dom.equalizerContainer.appendChild(wrapper);
+            });
+        }
+        
+        function updateSelectColor(selectElement) {
+            const voice = voices.find(v => v.name === selectElement.value);
+            selectElement.classList.remove('select-male', 'select-female');
+            if (voice) {
+                if (voice.gender === '男') selectElement.classList.add('select-male');
+                else if (voice.gender === '女') selectElement.classList.add('select-female');
+            }
+        }
+
+        // --- EVENT LISTENERS (MAIN) ---
+        dom.languageSelect1.addEventListener('change', () => updateSelectColor(dom.languageSelect1));
+        dom.languageSelect2.addEventListener('change', () => updateSelectColor(dom.languageSelect2));
+        dom.historyList.addEventListener('click', (e) => {
+            const playBtn = e.target.closest('.play-history-btn');
+            if (playBtn) {
+                const url = playBtn.dataset.url;
+                playAudio(url, false);
+            }
+            
+            const restoreBtn = e.target.closest('.restore-settings-btn');
+            if (restoreBtn) {
+                const id = parseInt(restoreBtn.dataset.id);
+                const entry = history.find(h => h.id === id);
+                if (entry) applySettings(entry.settings);
+            }
+
+            const downloadBtn = e.target.closest('.download-history-btn');
+            if (downloadBtn) {
+                const url = downloadBtn.dataset.url;
+                const filename = downloadBtn.dataset.filename;
+                if (!url) {
+                    showMessage('找不到音訊檔案URL。', 'error');
+                    return;
+                }
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = filename || 'podcast_audio_segment.wav';
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+            }
+        });
+        dom.singleModeBtn.addEventListener('click', () => setMode('single'));
+        dom.dualModeBtn.addEventListener('click', () => setMode('dual'));
+        dom.speaker1Tab.addEventListener('click', () => showTab('speaker1'));
+        dom.speaker2Tab.addEventListener('click', () => showTab('speaker2'));
+        dom.connectionBtn.addEventListener('click', toggleConnection);
+        dom.apiKeyInput.addEventListener('input', () => { if (isConnected) setConnectionState('disconnected'); });
+        dom.textToSpeak.addEventListener('input', () => {
+             const count = dom.textToSpeak.value.length;
+            dom.charCounter.textContent = `${count} / ${MAX_CHARS}`;
+            dom.charCounter.classList.toggle('text-red-500', count > MAX_CHARS);
+        });
+        
+        dom.auditionButton1.addEventListener('click', () => handleAudition(dom.languageSelect1.value, dom.auditionButton1));
+        dom.auditionButton2.addEventListener('click', () => handleAudition(dom.languageSelect2.value, dom.auditionButton2));
+
+        async function handleAudition(voiceName, button) {
+            const originalIcon = button.innerHTML;
+            button.innerHTML = `<div class="loader small-loader"></div>`;
+            button.disabled = true;
+            try {
+                const tempAudio = new Audio();
+                await callTextToSpeechAPI("你好，這是一段語音試聽。", { mode: 'single', voice1: voiceName, style: '', pitch: 0, speed: 1.0 }, (url) => {
+                     tempAudio.src = url;
+                     tempAudio.play();
+                     tempAudio.onended = () => URL.revokeObjectURL(url);
+                });
+            } catch (error) {
+                console.error('Audition failed:', error);
+                showMessage('試聽失敗，請稍後再試。', 'error');
+            } finally {
+                button.innerHTML = originalIcon;
+                button.disabled = false;
+            }
+        }
+        
+        dom.speakButton.addEventListener('click', async () => {
+            let text = dom.textToSpeak.value.trim();
+            if (!text) {
+                showMessage('請輸入一些文字以生成語音。', 'error');
+                return;
+            }
+
+            if (text.length > MAX_CHARS) {
+                showMessage(`文字已超過 ${MAX_CHARS} 個字元上限，將自動截斷。`, 'warning');
+                text = text.substring(0, MAX_CHARS);
+            }
+            
+            setLoadingState(true);
+            dom.mergeDownloadButton.classList.add('hidden'); 
+            if (currentMergedAudioUrl) {
+                URL.revokeObjectURL(currentMergedAudioUrl);
+                currentMergedAudioUrl = null;
+            }
+            let allPcmData = [];
+            let audioSampleRate = 24000; 
+            
+            try {
+                const chunks = chunkText(text);
+                const totalChunks = chunks.length;
+
+                if (totalChunks > 1) {
+                    showMessage(`文字過長，將分 ${totalChunks} 個部分生成 (每段最多 3000 字)。`, 'info');
+                }
+
+                for (let i = 0; i < totalChunks; i++) {
+                    const chunk = chunks[i];
+                    const chunkNumber = i + 1;
+
+                    dom.progressText.textContent = `正在生成第 ${chunkNumber} / ${totalChunks} 部分...`;
+
+                    const settings = gatherCurrentSettings();
+                    
+                    await new Promise((resolve, reject) => {
+                        callTextToSpeechAPI(chunk, settings, (audioUrl, pcmData, sampleRate) => {
+                            allPcmData.push(pcmData); 
+                            audioSampleRate = sampleRate; 
+                            
+                            const title = totalChunks > 1 ? `第 ${chunkNumber} / ${totalChunks} 部分` : null;
+                            playAudio(audioUrl, true, title); 
+                            resolve();
+                        }).catch(reject);
+                    });
+
+                    if (chunkNumber < totalChunks) {
+                        showMessage(`第 ${chunkNumber} / ${totalChunks} 部分完成！`, 'success');
+                        await new Promise(resolve => setTimeout(resolve, 2500)); 
+                    }
+                }
+
+                if (totalChunks > 0) {
+                     showMessage('所有部分皆已生成完畢！', 'success');
+                     dom.progressText.textContent = '所有部分生成完畢！';
+                }
+
+                if (allPcmData.length > 1) {
+                    showMessage('正在合併所有音訊部分...', 'info');
+                    try {
+                        const mergedPcm = mergePcmData(allPcmData);
+                        const mergedWavBlob = pcmToWav(mergedPcm, audioSampleRate);
+                        
+                        currentMergedAudioUrl = URL.createObjectURL(mergedWavBlob);
+                        
+                        dom.mergeDownloadButton.classList.remove('hidden');
+                        dom.mergeDownloadButton.onclick = () => {
+                            const a = document.createElement('a');
+                            a.href = currentMergedAudioUrl;
+                            a.download = 'podcast_audio_FULL.wav';
+                            document.body.appendChild(a);
+                            a.click();
+                            document.body.removeChild(a);
+                        };
+                        showMessage('音訊合併完成！', 'success');
+                    } catch (mergeError) {
+                        console.error("Audio merge failed:", mergeError);
+                        showMessage('音訊合併失敗。', 'error');
+                    }
+                }
+
+            } catch (error) {
+                console.error('TTS API call failed during chunk processing:', error);
+                showMessage(`生成語音時發生錯誤: ${error.message}`, 'error');
+                dom.progressText.textContent = '生成失敗';
+            } finally {
+                setLoadingState(false);
+            }
+        });
+
+        dom.downloadButton.addEventListener('click', () => {
+            if (!currentAudioUrl) { showMessage('沒有可供下載的音訊。', 'error'); return; }
+            const a = document.createElement('a');
+            a.href = currentAudioUrl;
+            a.download = 'podcast_audio_segment.wav'; 
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+        });
+        
+        // --- FILE HANDLING ---
+        ['dragenter', 'dragover', 'dragleave', 'drop'].forEach(e => {
+            dom.fileDropArea.addEventListener(e, (ev) => { ev.preventDefault(); ev.stopPropagation(); }, false);
+        });
+        ['dragenter', 'dragover'].forEach(e => {
+            dom.fileDropArea.addEventListener(e, () => dom.fileDropArea.classList.add('dragover'), false);
+        });
+        ['dragleave', 'drop'].forEach(e => {
+            dom.fileDropArea.addEventListener(e, () => dom.fileDropArea.classList.remove('dragover'), false);
+        });
+        dom.fileDropArea.addEventListener('drop', e => handleFileUpload(e.dataTransfer.files[0]), false);
+        dom.fileUploadInput.addEventListener('change', e => handleFileUpload(e.target.files[0]));
+
+        async function handleFileUpload(file) {
+            if (!file) return;
+            dom.imageOptions.classList.add('hidden');
+            uploadedImageData = null;
+            dom.fileStatus.textContent = `正在讀取 '${file.name}'...`;
+            try {
+                if (file.type.startsWith('image/')) {
+                    const reader = new FileReader();
+                    reader.readAsDataURL(file);
+                    await new Promise((resolve, reject) => {
+                        reader.onload = e => {
+                            uploadedImageData = e.target.result.split(',')[1];
+                            dom.imageOptions.classList.remove('hidden');
+                            dom.fileStatus.textContent = `✓ 已載入圖片 '${file.name}'，請選擇處理模式。`;
+                            resolve();
+                        };
+                        reader.onerror = error => reject(error);
+                    });
+                } else if (file.type === 'text/plain') {
+                    dom.sourceMaterial.value = await file.text();
+                    dom.fileStatus.textContent = `✓ 已成功載入 '${file.name}'`;
+                } else if (file.type === 'application/pdf') {
+                    const fileReader = new FileReader();
+                    fileReader.readAsArrayBuffer(file);
+                    const pdfText = await new Promise((resolve, reject) => {
+                        fileReader.onload = async (e) => {
+                            try {
+                                const typedarray = new Uint8Array(e.target.result);
+                                const pdf = await pdfjsLib.getDocument(typedarray).promise;
+                                let fullText = '';
+                                for (let i = 1; i <= pdf.numPages; i++) {
+                                    const page = await pdf.getPage(i);
+                                    const textContent = await page.getTextContent();
+                                    fullText += textContent.items.map(item => item.str).join(' ') + '\n';
+                                }
+                                resolve(fullText);
+                            } catch (error) { reject(error); }
+                        };
+                        fileReader.onerror = (error) => reject(error);
+                    });
+                    dom.sourceMaterial.value = pdfText;
+                    dom.fileStatus.textContent = `✓ 已成功載入 '${file.name}'`;
+                } else { throw new Error('不支援的檔案格式。'); }
+            } catch (error) {
+                console.error("File reading error:", error);
+                dom.fileStatus.textContent = `✗ 讀取檔案失敗`;
+                showMessage(`讀取檔案失敗: ${error.message}`, 'error');
+            } finally {
+                if (!file.type.startsWith('image/')) {
+                    setTimeout(() => { dom.fileStatus.textContent = '' }, 5000);
+                }
+            }
+        }
+        
+        // --- SCRIPT GENERATION ---
+        dom.processImageBtn.addEventListener('click', async () => {
+            if (!isConnected) { showMessage('請先連線 API 金鑰。', 'error'); return; }
+            if (!uploadedImageData) { showMessage('請先上傳一張圖片。', 'error'); return; }
+
+            const mode = document.querySelector('input[name="image-mode"]:checked').value;
+            let prompt;
+            if (mode === 'ocr') {
+                prompt = "請精確地提取這張圖片中的所有繁體中文文字。如果圖片中沒有文字，請回覆『圖片中未偵測到文字』。";
+            } else {
+                prompt = "請詳細描述這張圖片的場景、物體、氛圍和可能的意境。請用富有感染力的語言，生成一段適合用於 Podcast 開場或故事靈感的文字，風格可以是溫馨、懸疑、或壯麗的，由你根據圖片內容決定。請用繁體中文回答。";
+            }
+
+            dom.processImageBtn.disabled = true;
+            dom.processImageBtn.innerHTML = '<div class="loader small-loader mx-auto"></div>';
+
+            try {
+                const resultText = await callImageAPI(prompt, uploadedImageData);
+                dom.sourceMaterial.value = resultText;
+                showMessage('圖像解析完成！', 'success');
+            } catch (error) {
+                console.error("Image Processing Error:", error);
+                showMessage(`圖像處理失敗: ${error.message}`, 'error');
+            } finally {
+                dom.processImageBtn.disabled = false;
+                dom.processImageBtn.textContent = '處理圖像';
+            }
+        });
+
+        // **** 修改：buildScriptPrompt 函式，加入風格判斷 ****
+        function buildScriptPrompt(summary, config) {
+            let openingRule, formatRule, styleInstruction;
+
+            // --- 新增風格邏輯 ---
+            switch (config.scriptStyle) {
+                case 'storybook':
+                    styleInstruction = "請用生動、活潑、富有想像力的語言，像是在講童話故事一樣。多使用狀聲詞和誇張的語氣。";
+                    break;
+                case 'report':
+                    styleInstruction = "請使用精確、專業、客觀的商業術語。結構清晰，邏...輯嚴謹，風格正式，適合用於現代商務報告。";
+                    break;
+                case 'chat':
+                    styleInstruction = "請使用非常口語化、輕鬆、自然的聊天風格。可以包含一些非正式用語、語助詞（如：嗯、啊、啦），就像朋友在聊天一樣。";
+                    break;
+                case 'product':
+                    styleInstruction = "請使用有說服力、熱情且清晰的語言。重點突出產品的特色、優勢和帶給客戶的好處。";
+                    break;
+                case 'podcast':
+                default:
+                    styleInstruction = "請使用簡單明瞭、自然口語的繁體中文，避免過度專業的術語。內容邏B輯流暢，適時使用「接下來」、「然後」、「對了」、「齁」、「那」等過渡詞。";
+            }
+            // --- 結束新增 ---
+
+            if (config.mode === 'single') {
+                openingRule = `開頭必須是「歡迎收聽，我是${config.speaker1Name}，……」。`;
+                formatRule = `每一段開頭**不要**加上人名或冒號『:』。`;
+            } else {
+                openingRule = `開頭必須是「Speaker 1: 歡迎收聽，我是 ${config.speaker1Name}，……」。`;
+                formatRule = `請嚴格遵守以下規則：每一行的對話都必須以『Speaker 1:』或『Speaker 2:』作為開頭。你提供的講者名字 (${config.speaker1Name}, ${config.speaker2Name}) 應該要自然地融入在對話內容中，而不是用作開頭標籤。\n    - **範例**: \n        Speaker 1: 歡迎收聽，我是${config.speaker1Name}。\n        Speaker 2: 大家好，我是${config.speaker2Name}，今天天氣真好。`;
+            }
+
+            let prompt = `你是一位專業的 Podcast 編劇。請根據以下摘要，為我撰寫一份 Podcast 文案。
+
+### 文案規範 ###
+1.  **語言與表達 (風格: ${config.scriptStyle})**: ${styleInstruction}
+2.  **開場**: ${openingRule}
+3.  **格式**: ${formatRule}
+4.  **內容**: 根據下方提供的「核心摘要」來創作。
+5.  **篇幅**: 請生成一份**嚴格控制在** ${config.wordCount} 字左右的完整腳本。請務必盡力達成此字數要求，不要有過大的篇幅差距。
+
+---
+
+### 文案設定 ###
+- **模式**: ${config.mode === 'single' ? '單人' : '雙人'}
+`;
+            if (config.mode === 'single') {
+                prompt += `- **講者**: ${config.speaker1Name}\n`;
+                if (config.speaker1Intro) prompt += `- **講者介紹**: ${config.speaker1Intro}\n`;
+            } else {
+                prompt += `- **講者 1**: ${config.speaker1Name}\n`;
+                if (config.speaker1Intro) prompt += `- **講者 1 介紹**: ${config.speaker1Intro}\n`;
+                prompt += `- **講者 2**: ${config.speaker2Name}\n`;
+                if (config.speaker2Intro) prompt += `- **講者 2 介紹**: ${config.speaker2Intro}\n`;
+            }
+            prompt += `- **核心摘要**: \n---\n${summary}\n---\n`;
+            prompt += "\n請現在開始撰寫文案：";
+            return prompt;
+        }
+
+        dom.generateScriptBtn.addEventListener('click', async () => {
+             if (!isConnected) { showMessage('請先連線 API 金鑰。', 'error'); return; }
+             const sourceText = dom.sourceMaterial.value.trim();
+             if (!sourceText) { showMessage('請先提供資料來源。', 'error'); return; }
+
+             dom.generateScriptBtn.disabled = true;
+             dom.scriptLoader.classList.remove('hidden');
+             dom.scriptLoader.classList.add('flex');
+
+
+             try {
+                 const summaryPrompt = `請將以下文章內容，濃縮成一份約 500 字的摘要，保留其核心觀點與關鍵資訊。摘要必須是繁體中文。\n\n---\n${sourceText}`;
+                 let summary = await callGenerativeAPI(summaryPrompt);
+                 
+                 // **** 修改：傳入 scriptStyle ****
+                 const scriptConfig = {
+                     mode: currentMode,
+                     wordCount: dom.wordCount.value,
+                     scriptStyle: dom.scriptStyleSelect.value, // **** 新增 ****
+                     speaker1Name: dom.speaker1Name.value.trim(),
+                     speaker1Intro: dom.speaker1Intro.value.trim(),
+                     speaker2Name: dom.speaker2Name.value.trim(),
+                     speaker2Intro: dom.speaker2Intro.value.trim()
+                 };
+
+                 const scriptPrompt = buildScriptPrompt(summary, scriptConfig);
+                 
+                 let script = await callGenerativeAPI(scriptPrompt);
+                 dom.textToSpeak.value = script;
+                 dom.textToSpeak.dispatchEvent(new Event('input'));
+                 showMessage('Podcast 腳本已生成！', 'success');
+
+             } catch(error) {
+                console.error("Script Generation Error:", error);
+                showMessage(`腳本生成失敗: ${error.message}`, 'error');
+             } finally {
+                dom.generateScriptBtn.disabled = false;
+                dom.scriptLoader.classList.add('hidden');
+                dom.scriptLoader.classList.remove('flex');
+             }
+        });
+        
+        // --- API & Connection ---
+        async function fetchWithExponentialBackoff(url, options, maxRetries = 5) {
+            let delay = 1000;
+            for (let i = 0; i < maxRetries; i++) {
+                try {
+                    const response = await fetch(url, options);
+                    if (response.ok) {
+                        return response;
+                    }
+                    if (response.status === 503 || response.status === 429) { 
+                        if (i === maxRetries - 1) {
+                            throw new Error(`服務目前無法使用，已達最大重試次數 (${maxRetries})。`);
+                        }
+                        const message = `服務忙碌，將在 ${delay / 1000} 秒後重試... (${i + 1}/${maxRetries})`;
+                        console.log(message);
+                        if (dom.progressText.parentElement.classList.contains('hidden')) {
+                           dom.progressText.textContent = message;
+                        }
+                        await new Promise(resolve => setTimeout(resolve, delay));
+                        delay *= 2; 
+                    } else {
+                        const errorBody = await response.json().catch(() => ({ error: { message: response.statusText } }));
+                        throw new Error(errorBody.error.message || `HTTP ${response.status}`);
+                    }
+                } catch (error) {
+                    if (i === maxRetries - 1) {
+                        throw error;
+                    }
+                    await new Promise(resolve => setTimeout(resolve, delay));
+                    delay *= 2;
+                }
+            }
+        }
+
+
+        async function toggleConnection() {
+            if (isConnected) { setConnectionState('disconnected'); return; }
+            const apiKey = dom.apiKeyInput.value.trim();
+            if (!apiKey) { showMessage('請輸入 API 金鑰。', 'error'); return; }
+            setConnectionState('connecting');
+            try {
+                const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${apiKey}`);
+                if (response.ok) {
+                    setConnectionState('connected');
+                    showMessage('API 金鑰驗證成功！', 'success');
+                } else {
+                    const error = await response.json();
+                    throw new Error(error.error.message || `HTTP ${response.status}`);
+                }
+            } catch (error) {
+                setConnectionState('error');
+                showMessage(`連線失敗: ${error.message}`, 'error');
+            }
+        }
+        function setConnectionState(state) {
+            dom.connectionStatus.innerHTML = '';
+            if (state === 'connecting') {
+                dom.connectionBtn.disabled = true;
+                dom.connectionStatus.innerHTML = `<div class="loader small-loader"></div>`;
+            } else if (state === 'connected') {
+                isConnected = true;
+                dom.connectionBtn.disabled = false;
+                dom.connectionBtn.textContent = '斷線';
+                dom.connectionBtn.classList.replace('bg-blue-600', 'bg-red-600');
+                dom.connectionBtn.classList.replace('hover:bg-blue-700', 'hover:bg-red-700');
+                dom.connectionStatus.innerHTML = `<svg class="w-6 h-6 text-green-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>`;
+                dom.speakButton.disabled = false;
+                dom.auditionButton1.disabled = false;
+                dom.auditionButton2.disabled = false;
+                dom.generateScriptBtn.disabled = false;
+                dom.processImageBtn.disabled = false;
+            } else { 
+                isConnected = false;
+                dom.connectionBtn.disabled = false;
+                dom.connectionBtn.textContent = '連線';
+                dom.connectionBtn.classList.replace('bg-red-600', 'bg-blue-600');
+                dom.connectionBtn.classList.replace('hover:bg-red-700', 'hover:bg-blue-700');
+                dom.speakButton.disabled = true;
+                dom.auditionButton1.disabled = true;
+                dom.auditionButton2.disabled = true;
+                dom.generateScriptBtn.disabled = true;
+                dom.processImageBtn.disabled = true;
+                if (state === 'error') {
+                    dom.connectionStatus.innerHTML = `<svg class="w-6 h-6 text-red-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2m7-2a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>`;
+                }
+            }
+        }
+
+        async function callImageAPI(prompt, base64ImageData) {
+            const apiKey = dom.apiKeyInput.value.trim();
+            const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-05-20:generateContent?key=${apiKey}`;
+            const payload = {
+                contents: [{
+                    parts: [
+                        { text: prompt },
+                        { inlineData: { mimeType: "image/png", data: base64ImageData } }
+                    ]
+                }]
+            };
+            const response = await fetchWithExponentialBackoff(apiUrl, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+            const result = await response.json();
+            if (result.candidates && result.candidates.length > 0 && result.candidates[0].content.parts && result.candidates[0].content.parts.length > 0) {
+                return result.candidates[0].content.parts[0].text;
+            } else {
+                throw new Error("API 未返回有效的文字回應。");
+            }
+        }
+
+
+        async function callGenerativeAPI(prompt) {
+            const apiKey = dom.apiKeyInput.value.trim();
+            const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${apiKey}`;
+            const payload = { contents: [{ parts: [{ text: prompt }] }] };
+            const response = await fetchWithExponentialBackoff(apiUrl, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+            const result = await response.json();
+            return result.candidates?.[0]?.content?.parts?.[0]?.text;
+        }
+
+        async function callTextToSpeechAPI(text, settings, onAudioReady) {
+            if (!isConnected) { throw new Error('API 未連線。'); }
+            const apiKey = dom.apiKeyInput.value.trim();
+            const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-tts:generateContent?key=${apiKey}`;
+            
+            let prompt = text;
+            let speechConfig;
+
+            if (settings.mode === 'dual') {
+                prompt = text; 
+                speechConfig = {
+                    multiSpeakerVoiceConfig: {
+                        speakerVoiceConfigs: [
+                            { speaker: "Speaker 1", voiceConfig: { prebuiltVoiceConfig: { voiceName: settings.voice1 } } },
+                            { speaker: "Speaker 2", voiceConfig: { prebuiltVoiceConfig: { voiceName: settings.voice2 } } }
+                        ]
+                    }
+                };
+            } else {
+                let modifiers = [];
+                if (settings.speed <= 0.7) modifiers.push('非常慢'); else if (settings.speed <= 0.9) modifiers.push('慢速');
+                if (settings.speed >= 1.4) modifiers.push('非常快'); else if (settings.speed >= 1.2) modifiers.push('快速');
+                if (settings.pitch <= -6) modifiers.push('非常低沉的'); else if (settings.pitch <= -3) modifiers.push('低沉的');
+                if (settings.pitch >= 6) modifiers.push('非常高亢的'); else if (settings.pitch >= 3) modifiers.push('高亢的');
+                if (settings.style) modifiers.push(`${settings.style}的`);
+                if (modifiers.length > 0) prompt = `用${modifiers.join('、')}聲音說: ${text}`;
+                
+                speechConfig = { voiceConfig: { prebuiltVoiceConfig: { voiceName: settings.voice1 } } };
+            }
+
+            const payload = {
+                contents: [{ parts: [{ text: prompt }] }],
+                generationConfig: { responseModalities: ["AUDIO"], speechConfig },
+                model: "gemini-2.5-flash-preview-tts"
+            };
+            
+            const response = await fetchWithExponentialBackoff(apiUrl, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+            
+            const result = await response.json();
+            const audioData = result?.candidates?.[0]?.content?.parts?.[0]?.inlineData?.data;
+            const mimeType = result?.candidates?.[0]?.content?.parts?.[0]?.inlineData?.mimeType;
+            if (audioData && mimeType?.startsWith("audio/")) {
+                const sampleRate = parseInt(mimeType.match(/rate=(\d+)/)?.[1] || "24000", 10);
+                const pcmData = base64ToArrayBuffer(audioData);
+                const pcm16 = new Int16Array(pcmData);
+                const wavBlob = pcmToWav(pcm16, sampleRate);
+                onAudioReady(URL.createObjectURL(wavBlob), pcm16, sampleRate);
+            } else {
+                 throw new Error('API 回應中未包含有效的音訊資料或格式錯誤。');
+            }
+        }
+        
+        // --- Audio Processing ---
+        function initAudioProcessing() {
+            if (isAudioProcessingInit) return;
+            audioContext = new (window.AudioContext || window.webkitAudioContext)();
+            sourceNode = audioContext.createMediaElementSource(dom.audioPlayer);
+            analyserNode = audioContext.createAnalyser();
+            analyserNode.fftSize = 256;
+            
+            biquadFilters = eqBands.map(band => {
+                const filter = audioContext.createBiquadFilter();
+                filter.type = 'peaking'; filter.frequency.value = band; filter.Q.value = 1.4; filter.gain.value = 0;
+                return filter;
+            });
+            
+            let currentNode = sourceNode;
+            biquadFilters.forEach(filter => {
+                currentNode.connect(filter);
+                currentNode = filter;
+            });
+            currentNode.connect(analyserNode);
+            analyserNode.connect(audioContext.destination);
+            
+            isAudioProcessingInit = true;
+            applyEqPreset('平衡');
+            visualize();
+        }
+
+        function visualize() {
+            const canvasCtx = dom.visualizerCanvas.getContext('2d');
+            const bufferLength = analyserNode.frequencyBinCount;
+            const dataArray = new Uint8Array(bufferLength);
+            
+            const draw = () => {
+                requestAnimationFrame(draw);
+                if(analyserNode){
+                    analyserNode.getByteFrequencyData(dataArray);
+                    
+                    canvasCtx.fillStyle = 'rgba(0, 0, 0, 0.75)';
+                    canvasCtx.fillRect(0, 0, dom.visualizerCanvas.width, dom.visualizerCanvas.height);
+
+                    const colors = ['#3b82f6', '#22c55e', '#facc15', '#f97316', '#ef4444'];
+                    const barWidth = (dom.visualizerCanvas.width / bufferLength) * 1.5;
+                    let x = 0;
+
+                    for (let i = 0; i < bufferLength; i++) {
+                        const barHeight = dataArray[i] * 0.6;
+                        if (barHeight < 1) continue;
+
+                        const percent = i / bufferLength;
+                        const colorIndex = Math.floor(percent * colors.length);
+                        const gradient = canvasCtx.createLinearGradient(x, dom.visualizerCanvas.height, x, dom.visualizerCanvas.height - barHeight);
+                        gradient.addColorStop(0, colors[colorIndex]);
+                        gradient.addColorStop(1, colors[Math.min(colorIndex + 1, colors.length - 1)]);
+
+                        canvasCtx.fillStyle = gradient;
+                        canvasCtx.fillRect(x, dom.visualizerCanvas.height - barHeight, barWidth, barHeight);
+                        x += barWidth + 1;
+                    }
+                }
+            };
+            draw();
+        }
+
+
+        // --- UI HELPER FUNCTIONS ---
+        function setLoadingState(isLoading) {
+             dom.outputContainer.classList.remove('hidden');
+            dom.loadingIndicator.classList.toggle('hidden', !isLoading);
+            if (isLoading) {
+                dom.audioPlayerContainer.classList.add('hidden');
+                dom.progressText.textContent = `正在準備...`;
+            }
+            dom.speakButton.disabled = isLoading;
+        }
+        function showMessage(message, type = 'info') {
+            const colors = { info: 'bg-blue-500', success: 'bg-green-500', warning: 'bg-yellow-500 text-black', error: 'bg-red-500', };
+            const div = document.createElement('div');
+            div.className = `p-4 rounded-lg shadow-lg text-white transition-all duration-300 transform translate-x-full opacity-0 ${colors[type]}`;
+            div.textContent = message;
+            dom.messageContainer.appendChild(div);
+            setTimeout(() => { div.classList.remove('translate-x-full', 'opacity-0'); }, 10);
+            setTimeout(() => { div.classList.add('opacity-0'); div.addEventListener('transitionend', () => div.remove()); }, 4000);
+        }
+
+        function playAudio(url, addToHistory = true, customTitle = null) {
+            currentAudioUrl = url;
+            dom.audioPlayer.src = url;
+
+            if (!isAudioProcessingInit) {
+                try {
+                    initAudioProcessing();
+                } catch (e) {
+                    console.error("Error initializing AudioContext: ", e);
+                    showMessage("無法初始化音訊處理功能。等化器將無法使用。", "error");
+                }
+            }
+            
+            dom.audioPlayerContainer.classList.remove('hidden');
+            const playPromise = dom.audioPlayer.play();
+
+            if (playPromise !== undefined) {
+                playPromise.catch(error => {
+                    console.error("Audio playback failed:", error);
+                    if (error.name === 'NotSupportedError') {
+                        showMessage('音訊格式不受支援或來源無效。', 'error');
+                    } else {
+                        showMessage('播放時發生預期外的錯誤。', 'error');
+                    }
+                });
+            }
+
+            if (addToHistory) {
+                const currentSettings = gatherCurrentSettings();
+                addHistoryEntry(url, currentSettings, customTitle);
+            }
+        }
+        
+    });
+</script>
+</body>
+</html>
